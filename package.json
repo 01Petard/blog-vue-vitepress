@@ -15,6 +15,7 @@
     "@algolia/client-search": "^5.46.2",
     "domino": "2.1.9",
     "feed": "^6.0.0",
+    "markdown-it": "^14.3.3",
     "search-insights": "^2.17.3",
     "vitepress": "^1.6.4",
     "xml-js": "1.6.11"
@@ -27,6 +28,6 @@
     "markdown-it-task-lists": "^2.1.1",
     "medium-zoom": "^1.1.0",
     "vitepress-markdown-timeline": "^1.2.2",
-    "vue": "^3.5.26"
+    "vue": "^3.5.48"
   }
 }

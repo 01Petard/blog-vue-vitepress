@@ -1,7 +1,7 @@
 name: Deploy Pages
 
 # [INPUT]: main、拉取请求、手动触发或每日定时任务。
-# [OUTPUT]: 构建知识库并刷新 RSS 的 60 天窗口。
+# [OUTPUT]: 检查高危依赖并构建知识库，仅主分支发布。
 # [POS]: GitHub Pages 发布入口。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 on:
@@ -21,16 +21,11 @@ env:
 
 # 权限设置
 permissions:
-  # 允许读取仓库内容的权限。
   contents: read
-  # 允许写入 GitHub Pages 的权限。
-  pages: write
-  # 允许写入 id-token 的权限。
-  id-token: write
 
 # 并发控制配置
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 # 定义执行任务
@@ -52,6 +47,7 @@ jobs:
         with:
           # 保留 Git 信息
           fetch-depth: 0
+          persist-credentials: false
 
       # 设置使用 Node.js 版本
       - name: Use Node.js ${{ matrix.node-version }}
@@ -68,7 +64,10 @@ jobs:
 
         # 安装依赖
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts false
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit dependencies
+        run: pnpm audit --audit-level high
 
         # 构建项目
       - name: Build blog project
@@ -79,6 +78,7 @@ jobs:
 
         # 资源拷贝
       - name: Build with Jekyll
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/jekyll-build-pages@v1
         with:
           source: ./docs/.vitepress/dist
@@ -86,10 +86,15 @@ jobs:
 
         # 上传 _site 的资源，用于后续部署
       - name: Upload artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
 
   # 部署任务
   deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

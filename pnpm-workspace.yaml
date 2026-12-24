@@ -5,3 +5,9 @@ peerDependencyRules:
   ignoreMissing:
     - "@algolia/client-search"
     - search-insights
+
+# VitePress 1.6.4 仍依赖 Vite 5，先限定到已修复的 6.4 系列。
+overrides:
+  "vitepress@1.6.4>vite": "~6.4.6"
+  "mdast-util-to-hast@>=13 <13.2.1": "^13.2.1"
+  "probe-image-size@>=7 <7.5.0": "^7.5.0"

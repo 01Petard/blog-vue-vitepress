@@ -1,0 +1,20 @@
+# [INPUT]: npm 依赖与 GitHub Actions 引用。
+# [OUTPUT]: 每周创建升级 PR，补丁按生态分组。
+# [POS]: 依赖升级入口，由 deploy.yml 验证。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      npm-patches:
+        update-types: [patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      action-patches:
+        update-types: [patch]
