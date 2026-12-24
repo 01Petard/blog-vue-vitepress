@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取构建产物或命令行指定的 feed.xml。
- * [OUTPUT]: 断言全文、链接、顺序和旧文章标识符合订阅约定。
+ * [OUTPUT]: 断言全文、链接、顺序和时间窗口符合订阅约定。
  * [POS]: 在 pnpm build 后运行，独立于部署流程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,9 +15,14 @@ const ids = new Set();
 let previous = Infinity;
 let codeBlocks = 0;
 let images = 0;
-for (const item of feed.rss.channel.item) {
+const items = [feed.rss.channel.item ?? []].flat();
+const now = Date.now();
+assert.ok(items.length <= 10);
+for (const item of items) {
   const id = item.guid._text;
   const date = Date.parse(item.pubDate._text);
+  assert.ok(date >= now - 60 * 86400000 - 60000 && date <= now, id);
+  assert.ok(id.startsWith("https://01petard.github.io/blog-vue-vitepress/"), id);
   assert.ok(date <= previous && !ids.has(id), id);
   previous = date;
   ids.add(id);
@@ -33,8 +38,4 @@ for (const item of feed.rss.channel.item) {
   codeBlocks += body.querySelectorAll('pre code').length;
   images += body.querySelectorAll('img').length;
 }
-const base = 'https://01petard.github.io/blog-vue-vitepress/';
-assert.ok(ids.has(new URL('开发/前端/ElementUI组件教程.html', base).href));
-assert.ok(ids.has(new URL('硬件/家庭局域网内网域名解析与远程访问方案.html', base).href));
-assert.ok(codeBlocks && images);
 console.log(`${ids.size} 篇，${codeBlocks} 个代码块，${images} 张图片`);

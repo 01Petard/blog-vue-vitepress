@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 VitePress 公开页面、文章元数据和 Git 历史。
- * [OUTPUT]: generateRss 在构建目录写入全文 feed.xml。
+ * [OUTPUT]: generateRss 在构建目录写入近 60 天最新 10 篇全文 feed.xml。
  * [POS]: config.mts 在 buildEnd 调用，永久地址保持订阅标识稳定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -179,7 +179,10 @@ export async function generateRss(siteConfig: SiteConfig): Promise<void> {
     }
   });
 
-  for (const article of articles) {
+  const now = Date.now();
+  const cutoff = now - 60 * 86400000;
+  const recent = articles.filter(({date}) => date.getTime() >= cutoff && date.getTime() <= now);
+  for (const article of recent.slice(0, 10)) {
     feed.addItem(article);
   }
 
