@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {execFileSync} from 'node:child_process';
-import {load} from 'cheerio/slim';
+import {createDocument} from 'domino';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {Feed} from 'feed';
@@ -62,54 +62,59 @@ function normalizeTags(value: unknown): string[] {
  * 只读取最终页面中的文章。保留语义标签，去掉依赖站点脚本和主题的控件。
  */
 function articleBody(html: string, link: string) {
-  const $ = load(html, {xml: {xmlMode: false, encodeEntities: 'utf8'}});
-  const body = $('main .vp-doc').first();
-  body.find('script, style, iframe, object, embed, svg, button, .header-anchor, .line-numbers-wrapper, .lang, .vp-code-group .tabs').remove();
+  const doc = createDocument(html);
+  const body = doc.querySelector('main .vp-doc');
+  if (!body) throw new Error(`未找到文章正文：${link}`);
+  for (const el of body.querySelectorAll('script, style, iframe, object, embed, svg, button, .header-anchor, .line-numbers-wrapper, .lang, .vp-code-group .tabs')) {
+    el.remove();
+  }
   // 阅读器没有词云的 CSS 间距，使用可换行的文本分隔符。
-  body.find('.word-cloud .cloud-content').each((_, el) => {
-    $(el).text($(el).children('.tag').toArray().map(tag => $(tag).text().trim()).join(' · '));
-  });
-  body.find('pre code').each((_, el) => {
-    const lines = $(el).children('.line');
-    if (lines.length) $(el).text(lines.toArray().map(line => $(line).text()).join('\n'));
-  });
-  body.find('input[type=checkbox]').each((_, el) => {
-    $(el).replaceWith($(el).is('[checked]') ? '☑ ' : '☐ ');
-  });
+  for (const cloud of body.querySelectorAll('.word-cloud .cloud-content')) {
+    cloud.textContent = Array.from(cloud.querySelectorAll('.tag'), tag => tag.textContent?.trim()).join(' · ');
+  }
+  for (const code of body.querySelectorAll('pre code')) {
+    const lines = code.querySelectorAll('.line');
+    if (lines.length) code.textContent = Array.from(lines, line => line.textContent).join('\n');
+  }
+  for (const input of body.querySelectorAll('input[type=checkbox]')) {
+    input.replaceWith(input.hasAttribute('checked') ? '☑ ' : '☐ ');
+  }
   const allowed = new Set('p br hr h1 h2 h3 h4 h5 h6 a img strong em b i del s u mark sub sup kbd pre code blockquote ul ol li table thead tbody tfoot tr th td caption details summary figure figcaption dl dt dd div'.split(' '));
-  body.find('*').each((_, el) => {
-    if (!allowed.has(el.name)) {
-      $(el).replaceWith($(el).contents());
-      return;
+  for (const el of body.querySelectorAll('*')) {
+    const tag = el.localName;
+    if (!allowed.has(tag)) {
+      while (el.firstChild) el.parentNode!.insertBefore(el.firstChild, el);
+      el.remove();
+      continue;
     }
-    const attr = el.name === 'a' ? 'href' : el.name === 'img' ? 'src' : '';
-    const raw = el.attribs[attr];
-    for (const key of Object.keys(el.attribs)) {
-      if (!['alt', 'title', 'colspan', 'rowspan', 'start', 'id'].includes(key)) $(el).removeAttr(key);
+    const attr = tag === 'a' ? 'href' : tag === 'img' ? 'src' : '';
+    const raw = attr && el.getAttribute(attr);
+    for (const {name} of Array.from(el.attributes)) {
+      if (!['alt', 'title', 'colspan', 'rowspan', 'start', 'id'].includes(name)) el.removeAttribute(name);
     }
     if (raw && URL.canParse(raw, link)) {
       const url = new URL(raw, link);
       if (['http:', 'https:'].includes(url.protocol) || (attr === 'href' && url.protocol === 'mailto:')) {
-        $(el).attr(attr, url.href);
+        el.setAttribute(attr, url.href);
       }
     }
-    if (el.name === 'img') $(el).attr('style', 'max-width:100%;height:auto');
-    if (el.name === 'pre') $(el).attr('style', 'white-space:pre-wrap;overflow-wrap:anywhere');
-  });
-  body.find('img:not([src])').remove();
+    if (tag === 'img' && !el.hasAttribute('src')) el.remove();
+    if (tag === 'img') el.setAttribute('style', 'max-width:100%;height:auto');
+    if (tag === 'pre') el.setAttribute('style', 'white-space:pre-wrap;overflow-wrap:anywhere');
+  }
   // 避免将旧教程中的凭据、示例口令和认证头传播到订阅缓存。
-  body.find('*').each((_, el) => {
-    $(el).contents().each((_, node) => {
-      if (node.type !== 'text') return;
-      node.data = node.data
+  for (const el of body.querySelectorAll('*')) {
+    for (const node of Array.from(el.childNodes)) {
+      if (node.nodeType !== 3 || !node.nodeValue) continue;
+      node.nodeValue = node.nodeValue
         .replace(/\b(?:sk-|ghp_|LTAI|AKIA)[a-zA-Z0-9_-]{15,}/g, '[redacted]')
         .replace(/(\b(?:access[_-]?key(?:id|secret)|secret[_-]?key|api[_-]?key|password|passwd|access[_-]?token)\b["']?\s*[:=]\s*["']?)[^\s"';,]{5,}/gi, '$1[redacted]')
         .replace(/(\bBearer +)[a-zA-Z0-9._-]{15,}/gi, '$1[redacted]');
-    });
-  });
-  const title = body.find('h1').first().text().trim();
-  const excerpt = body.find('p').first().text().trim().replace(/\s+/g, ' ').slice(0, 160);
-  const content = body.html()?.replace(/<!--[\s\S]*?-->/g, '').trim();
+    }
+  }
+  const title = body.querySelector('h1')?.textContent?.trim();
+  const excerpt = body.querySelector('p')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 160);
+  const content = body.innerHTML.replace(/<!--[\s\S]*?-->/g, '').trim();
   return {title, excerpt, content};
 }
 

@@ -13,10 +13,11 @@
   "license": "ISC",
   "devDependencies": {
     "@algolia/client-search": "^5.46.2",
-    "cheerio": "1.1.2",
+    "domino": "2.1.9",
     "feed": "^6.0.0",
     "search-insights": "^2.17.3",
-    "vitepress": "^1.6.4"
+    "vitepress": "^1.6.4",
+    "xml-js": "1.6.11"
   },
   "dependencies": {
     "@nolebase/vitepress-plugin-enhanced-readabilities": "^2.18.2",

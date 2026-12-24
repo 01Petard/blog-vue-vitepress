@@ -6,30 +6,32 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {load} from 'cheerio/slim';
+import {createDocument} from 'domino';
+import xml from 'xml-js';
 
-const xml = load(readFileSync(process.argv[2] ?? 'docs/.vitepress/dist/feed.xml', 'utf8'), {xml: true});
+const source = readFileSync(process.argv[2] ?? 'docs/.vitepress/dist/feed.xml', 'utf8');
+const feed = xml.xml2js(source, {compact: true});
 const ids = new Set();
 let previous = Infinity;
 let codeBlocks = 0;
 let images = 0;
-for (const el of xml('channel > item')) {
-  const item = xml(el);
-  const id = item.children('guid').text();
-  const date = Date.parse(item.children('pubDate').text());
+for (const item of feed.rss.channel.item) {
+  const id = item.guid._text;
+  const date = Date.parse(item.pubDate._text);
   assert.ok(date <= previous && !ids.has(id), id);
   previous = date;
   ids.add(id);
   assert.doesNotMatch(decodeURIComponent(id), /\/_private\/|开发信息备忘录_|\/index\.html$/);
-  const body = load(item.children('content\\:encoded').text());
-  if (id.endsWith('/about.html')) assert.match(body.text(), /(?:[\w\u4e00-\u9fff]+ · ){5}/);
-  assert.ok(body.text().trim() || body('img').length, id);
-  assert.equal(body('button,script,iframe,.line-numbers-wrapper,.header-anchor').length, 0, id);
-  for (const link of body('a[href],img')) {
-    assert.match(link.attribs.href ?? link.attribs.src, /^(https?:\/\/|mailto:)/, id);
+  const body = createDocument(item['content:encoded']._cdata).body;
+  if (id.endsWith('/about.html')) assert.match(body.textContent, /(?:[\w\u4e00-\u9fff]+ · ){5}/);
+  if (decodeURIComponent(id).endsWith('/StartHistory的实现原理.html')) assert.ok(body.querySelector('img[src]'), id);
+  assert.ok(body.textContent.trim() || body.querySelectorAll('img').length, id);
+  assert.equal(body.querySelectorAll('button,script,iframe,.line-numbers-wrapper,.header-anchor').length, 0, id);
+  for (const link of body.querySelectorAll('a[href],img')) {
+    assert.match(link.getAttribute('href') ?? link.getAttribute('src'), /^(https?:\/\/|mailto:)/, id);
   }
-  codeBlocks += body('pre code').length;
-  images += body('img').length;
+  codeBlocks += body.querySelectorAll('pre code').length;
+  images += body.querySelectorAll('img').length;
 }
 const base = 'https://01petard.github.io/blog-vue-vitepress/';
 assert.ok(ids.has(new URL('开发/前端/ElementUI组件教程.html', base).href));
