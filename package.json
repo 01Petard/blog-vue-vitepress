@@ -15,7 +15,7 @@
     "@algolia/client-search": "^5.46.2",
     "domino": "2.1.9",
     "feed": "^6.0.0",
-    "markdown-it": "^14.3.3",
+    "markdown-it": "^15.2.0",
     "search-insights": "^2.17.3",
     "vitepress": "^1.6.4",
     "xml-js": "1.6.11"
