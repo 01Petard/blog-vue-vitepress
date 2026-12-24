@@ -1,0 +1,37 @@
+/**
+ * [INPUT]: 读取构建产物或命令行指定的 feed.xml。
+ * [OUTPUT]: 断言全文、链接、顺序和旧文章标识符合订阅约定。
+ * [POS]: 在 pnpm build 后运行，独立于部署流程。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {load} from 'cheerio/slim';
+
+const xml = load(readFileSync(process.argv[2] ?? 'docs/.vitepress/dist/feed.xml', 'utf8'), {xml: true});
+const ids = new Set();
+let previous = Infinity;
+let codeBlocks = 0;
+let images = 0;
+for (const el of xml('channel > item')) {
+  const item = xml(el);
+  const id = item.children('guid').text();
+  const date = Date.parse(item.children('pubDate').text());
+  assert.ok(date <= previous && !ids.has(id), id);
+  previous = date;
+  ids.add(id);
+  assert.doesNotMatch(decodeURIComponent(id), /\/_private\/|开发信息备忘录_|\/index\.html$/);
+  const body = load(item.children('content\\:encoded').text());
+  assert.ok(body.text().trim() || body('img').length, id);
+  assert.equal(body('button,script,iframe,.line-numbers-wrapper,.header-anchor').length, 0, id);
+  for (const link of body('a[href],img')) {
+    assert.match(link.attribs.href ?? link.attribs.src, /^(https?:\/\/|mailto:)/, id);
+  }
+  codeBlocks += body('pre code').length;
+  images += body('img').length;
+}
+const base = 'https://01petard.github.io/blog-vue-vitepress/';
+assert.ok(ids.has(new URL('开发/前端/ElementUI组件教程.html', base).href));
+assert.ok(ids.has(new URL('硬件/家庭局域网内网域名解析与远程访问方案.html', base).href));
+assert.ok(codeBlocks && images);
+console.log(`${ids.size} 篇，${codeBlocks} 个代码块，${images} 张图片`);

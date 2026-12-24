@@ -1,7 +1,15 @@
+/**
+ * [INPUT]: 读取 VitePress 公开页面、文章元数据和 Git 历史。
+ * [OUTPUT]: generateRss 在构建目录写入全文 feed.xml。
+ * [POS]: config.mts 在 buildEnd 调用，永久地址保持订阅标识稳定。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import {execFileSync} from 'node:child_process';
+import {load} from 'cheerio/slim';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {Feed} from 'feed';
-import {type ContentData, createContentLoader, type SiteConfig} from 'vitepress';
+import {createContentLoader, type SiteConfig} from 'vitepress';
 
 /**
  * 永久地址用于 RSS 的订阅地址、文章链接和唯一标识。
@@ -10,7 +18,7 @@ import {type ContentData, createContentLoader, type SiteConfig} from 'vitepress'
 export const PERMANENT_SITE_URL = 'https://01petard.github.io/blog-vue-vitepress/';
 
 /**
- * 当前对外域名仅用于 sitemap；更换自定义域名时只需要修改这里。
+ * 当前对外域名用于 sitemap、文章链接和正文资源；更换自定义域名时只需要修改这里。
  */
 export const CURRENT_SITE_URL = 'https://doc.bugstack.top/';
 export const RSS_PATH = 'feed.xml';
@@ -50,37 +58,99 @@ function normalizeTags(value: unknown): string[] {
     : [];
 }
 
-function toArticle(page: ContentData) {
-  const {frontmatter, url} = page;
-  const date = parseArticleDate(frontmatter.date);
-  if (
-    !date ||
-    !frontmatter.title ||
-    frontmatter.draft === true ||
-    frontmatter.rss === false ||
-    url.endsWith('/')
-  ) {
-    return undefined;
-  }
-
-  return {
-    title: String(frontmatter.title),
-    description: String(frontmatter.description ?? ''),
-    date,
-    tags: normalizeTags(frontmatter.tags),
-    url: new URL(url.replace(/^\//, ''), PERMANENT_SITE_URL).href
-  };
+/**
+ * 只读取最终页面中的文章。保留语义标签，去掉依赖站点脚本和主题的控件。
+ */
+function articleBody(html: string, link: string) {
+  const $ = load(html, {xml: {xmlMode: false, encodeEntities: 'utf8'}});
+  const body = $('main .vp-doc').first();
+  body.find('script, style, iframe, object, embed, svg, button, .header-anchor, .line-numbers-wrapper, .lang, .vp-code-group .tabs').remove();
+  body.find('pre code').each((_, el) => {
+    const lines = $(el).children('.line');
+    if (lines.length) $(el).text(lines.toArray().map(line => $(line).text()).join('\n'));
+  });
+  body.find('input[type=checkbox]').each((_, el) => {
+    $(el).replaceWith($(el).is('[checked]') ? '☑ ' : '☐ ');
+  });
+  const allowed = new Set('p br hr h1 h2 h3 h4 h5 h6 a img strong em b i del s u mark sub sup kbd pre code blockquote ul ol li table thead tbody tfoot tr th td caption details summary figure figcaption dl dt dd div'.split(' '));
+  body.find('*').each((_, el) => {
+    if (!allowed.has(el.name)) {
+      $(el).replaceWith($(el).contents());
+      return;
+    }
+    const attr = el.name === 'a' ? 'href' : el.name === 'img' ? 'src' : '';
+    const raw = el.attribs[attr];
+    for (const key of Object.keys(el.attribs)) {
+      if (!['alt', 'title', 'colspan', 'rowspan', 'start', 'id'].includes(key)) $(el).removeAttr(key);
+    }
+    if (raw && URL.canParse(raw, link)) {
+      const url = new URL(raw, link);
+      if (['http:', 'https:'].includes(url.protocol) || (attr === 'href' && url.protocol === 'mailto:')) {
+        $(el).attr(attr, url.href);
+      }
+    }
+    if (el.name === 'img') $(el).attr('style', 'max-width:100%;height:auto');
+    if (el.name === 'pre') $(el).attr('style', 'white-space:pre-wrap;overflow-wrap:anywhere');
+  });
+  body.find('img:not([src])').remove();
+  // 避免将旧教程中的凭据、示例口令和认证头传播到订阅缓存。
+  body.find('*').each((_, el) => {
+    $(el).contents().each((_, node) => {
+      if (node.type !== 'text') return;
+      node.data = node.data
+        .replace(/\b(?:sk-|ghp_|LTAI|AKIA)[a-zA-Z0-9_-]{15,}/g, '[redacted]')
+        .replace(/(\b(?:access[_-]?key(?:id|secret)|secret[_-]?key|api[_-]?key|password|passwd|access[_-]?token)\b["']?\s*[:=]\s*["']?)[^\s"';,]{5,}/gi, '$1[redacted]')
+        .replace(/(\bBearer +)[a-zA-Z0-9._-]{15,}/gi, '$1[redacted]');
+    });
+  });
+  const title = body.find('h1').first().text().trim();
+  const excerpt = body.find('p').first().text().trim().replace(/\s+/g, ' ').slice(0, 160);
+  const content = body.html()?.replace(/<!--[\s\S]*?-->/g, '').trim();
+  return {title, excerpt, content};
 }
 
 /**
- * 构建结束后生成摘要型 RSS，避免正文中的相对资源地址在阅读器中失效。
+ * 按首次提交时间补全无日期文章。只收录有 Git 记录的公开栏目。
  */
 export async function generateRss(siteConfig: SiteConfig): Promise<void> {
-  const pages = await createContentLoader('**/*.md').load();
-  const articles = pages
-    .map(toArticle)
-    .filter(article => article !== undefined)
-    .sort((a, b) => b.date.getTime() - a.date.getTime());
+  const history = execFileSync('git', ['-c', 'core.quotepath=false', 'log', '--relative',
+    '--format=%at', '--name-only', '--diff-filter=A', '--no-renames', '--', '.'], {
+    cwd: siteConfig.srcDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024
+  });
+  const created = new Map<string, Date>();
+  let timestamp = 0;
+  for (const line of history.split('\n')) {
+    if (/^\d+$/.test(line)) timestamp = Number(line) * 1000;
+    else if (line.endsWith('.md')) created.set(line, new Date(timestamp));
+  }
+  const pages = await createContentLoader(['{开发,软件,硬件,杂谈}/**/*.md', 'about.md'], {includeSrc: true}).load();
+  const articles = [];
+  for (const {frontmatter, url, src} of pages) {
+    const file = url.slice(1).replace(/\.html$/, '.md');
+    if (!created.has(file) || url.endsWith('/') || /(^|\/)[._]/.test(file) ||
+        file.startsWith('开发/开发信息备忘录_') || frontmatter.draft === true || frontmatter.rss === false || frontmatter.private === true) continue;
+    const id = new URL(url.slice(1), PERMANENT_SITE_URL).href;
+    const link = new URL(url, CURRENT_SITE_URL).href;
+    const html = await fs.readFile(path.join(siteConfig.outDir, url), 'utf8');
+    const body = articleBody(html, link);
+    if (!body.content) {
+      console.warn('RSS 跳过空白页面', file);
+      continue;
+    }
+    // YAML 会将未声明时区的时间解析成 UTC。先按原文解析本地时间。
+    const rawDate = src?.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1].match(/^date:[ \t]*([^\r\n]+)/m)?.[1];
+    const date = parseArticleDate(rawDate) ?? parseArticleDate(frontmatter.date) ?? created.get(file)!;
+    const title = String(frontmatter.title || body.title || path.basename(file, '.md'));
+    // 若页面仍含跨标签的疑似密钥，只输出原文入口。
+    const sensitive = /\b(?:sk-|ghp_|LTAI|AKIA)[a-zA-Z0-9_-]{15,}/.test(body.content);
+    articles.push({
+      id, link, title, date, content: sensitive ? `<p><a href="${link}">阅读原文</a></p>` : body.content,
+      description: sensitive ? title : String(frontmatter.description || body.excerpt || title),
+      category: normalizeTags(frontmatter.tags).map(name => ({name}))
+    });
+  }
+  if (!articles.length) throw new Error('RSS 未匹配到公开文章');
+  articles.sort((a, b) => b.date.getTime() - a.date.getTime());
 
   const feed = new Feed({
     title: '代码港湾',
@@ -90,7 +160,7 @@ export async function generateRss(siteConfig: SiteConfig): Promise<void> {
     language: 'zh-CN',
     favicon: new URL('favicon.ico', PERMANENT_SITE_URL).href,
     copyright: 'Copyright © 2025-present 01Petard',
-    updated: articles.at(0)?.date,
+    updated: new Date(),
     feedLinks: {
       rss: RSS_URL
     },
@@ -101,15 +171,7 @@ export async function generateRss(siteConfig: SiteConfig): Promise<void> {
   });
 
   for (const article of articles) {
-    feed.addItem({
-      title: article.title,
-      id: article.url,
-      link: article.url,
-      description: article.description,
-      date: article.date,
-      published: article.date,
-      category: article.tags.map(name => ({name}))
-    });
+    feed.addItem(article);
   }
 
   await fs.writeFile(path.join(siteConfig.outDir, RSS_PATH), feed.rss2(), 'utf-8');
