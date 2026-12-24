@@ -22,6 +22,7 @@ for (const el of xml('channel > item')) {
   ids.add(id);
   assert.doesNotMatch(decodeURIComponent(id), /\/_private\/|开发信息备忘录_|\/index\.html$/);
   const body = load(item.children('content\\:encoded').text());
+  if (id.endsWith('/about.html')) assert.match(body.text(), /(?:[\w\u4e00-\u9fff]+ · ){5}/);
   assert.ok(body.text().trim() || body('img').length, id);
   assert.equal(body('button,script,iframe,.line-numbers-wrapper,.header-anchor').length, 0, id);
   for (const link of body('a[href],img')) {

@@ -65,6 +65,10 @@ function articleBody(html: string, link: string) {
   const $ = load(html, {xml: {xmlMode: false, encodeEntities: 'utf8'}});
   const body = $('main .vp-doc').first();
   body.find('script, style, iframe, object, embed, svg, button, .header-anchor, .line-numbers-wrapper, .lang, .vp-code-group .tabs').remove();
+  // 阅读器没有词云的 CSS 间距，使用可换行的文本分隔符。
+  body.find('.word-cloud .cloud-content').each((_, el) => {
+    $(el).text($(el).children('.tag').toArray().map(tag => $(tag).text().trim()).join(' · '));
+  });
   body.find('pre code').each((_, el) => {
     const lines = $(el).children('.line');
     if (lines.length) $(el).text(lines.toArray().map(line => $(line).text()).join('\n'));
