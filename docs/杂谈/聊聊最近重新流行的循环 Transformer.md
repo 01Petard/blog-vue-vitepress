@@ -18,6 +18,10 @@
 
 循环 Transformer 并不是什么新鲜概念。早在 2018 年，Google 就提出过 [Universal Transformer](https://arxiv.org/abs/1807.03819) 的设计，但当时堆参数的方法非常简单粗暴，因此无人在意，但是现在因为堆参数有瓶颈了，这项技术才被人翻了出来。
 
+
+
+<img src="https://cdn.jsdelivr.net/gh/01Petard/imageURL@main/img/202612251214954.svg" alt="download" style="zoom:100%;" />
+
 传统 Transformer 由多个具有独立权重的 Block 堆叠而成，输入依次经过各层，最终得到输出。
 
 ```
