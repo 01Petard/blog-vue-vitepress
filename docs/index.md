@@ -89,7 +89,8 @@ features:
 }
 
 /* 定义根样式 */
-:root {
+/* 特异性需高于主题 :root（0,1,0），否则主题的 none 会覆盖头像光晕变量 */
+:root:root {
   /* 取色板 */
 
   /* 主题色一：五彩 */
@@ -251,7 +252,8 @@ features:
 }
 
 /* 文本效果：流体渐变 + 玻璃高光 + 灯箱背光 */
-.VPHero .name {
+/* 选择器需高于主题 .clip[data-v-*]（特异性 0,2,0），否则主题会覆盖渐变 */
+.VPHero .name.clip {
   background: var(--vp-home-hero-name-background-2);
   background-size: 200% 200%;
   -webkit-background-clip: text;
@@ -316,21 +318,21 @@ features:
 
 /* 响应式调整 */
 @media (min-width: 640px) {
-  :root { --vp-home-hero-image-filter: blur(56px); }
+  :root:root { --vp-home-hero-image-filter: blur(56px); }
   .VPHero .image-container::after {
     width: 256px;
     height: 256px;
   }
 }
 @media (min-width: 960px) {
-  :root { --vp-home-hero-image-filter: blur(68px); }
+  :root:root { --vp-home-hero-image-filter: blur(68px); }
   .VPHero .image-container::after {
     width: 320px;
     height: 320px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .VPHero .name,
+  .VPHero .name.clip,
   .VPHero .image-bg {
     animation: none;
   }
