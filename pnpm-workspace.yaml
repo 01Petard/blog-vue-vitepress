@@ -11,3 +11,15 @@ overrides:
   "vitepress@1.6.4>vite": "~6.4.6"
   "mdast-util-to-hast@>=13 <13.2.1": "^13.2.1"
   "probe-image-size@>=7 <7.5.0": "^7.5.0"
+
+minimumReleaseAgeExclude:
+  - '@vue/compiler-core@3.5.49'
+  - '@vue/compiler-dom@3.5.49'
+  - '@vue/compiler-sfc@3.5.49'
+  - '@vue/compiler-ssr@3.5.49'
+  - '@vue/reactivity@3.5.49'
+  - '@vue/runtime-core@3.5.49'
+  - '@vue/runtime-dom@3.5.49'
+  - '@vue/server-renderer@3.5.49'
+  - '@vue/shared@3.5.49'
+  - vue@3.5.49

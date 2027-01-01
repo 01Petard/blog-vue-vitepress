@@ -47,7 +47,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开终端显示的开发地址，默认是 **http://localhost:5173**。
+打开终端显示的开发地址，默认是 **http://localhost:5173**；同一局域网的设备可通过终端显示的 **Network** 地址访问。
 
 ```sh
 pnpm build    # 构建站点并生成 RSS
